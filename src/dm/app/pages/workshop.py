@@ -135,7 +135,7 @@ def render():
                     try:
                         res = execute_action(
                             "create_delivery",
-                            {"so_id": r["so_id"], "qty": int(q)},
+                            {"so_id": r["so_id"], "material_id": r["material_id"], "qty": int(q)},
                             user=u,
                             approve=False,
                         )

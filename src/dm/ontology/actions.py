@@ -7,7 +7,7 @@
 Action 清单（Phase 1→3）：
 - adjust_safety_stock 调整安全库存阈值（Modify material.safety_stock）
 - create_purchase_requisition 生成采购申请（Create purchase_order 行）
-- create_delivery 发起发货（Create delivery_note，提交条件=库存≥发货量）
+- create_delivery 发起发货（Create delivery_note，提交条件=订单剩余量与库存均≥发货量）
 
 通用回滚：记录 op(update|insert) + 表 + 主键 + before；update→恢复列值，insert→删除该行。
 见 docs/palantir/09。
@@ -48,9 +48,10 @@ ACTION_TYPES = {
         "display_name": "发起发货", "object_type": "SalesOrder",
         "parameters": [
             {"name": "so_id", "type": "String", "required": True, "desc": "销售单号"},
+            {"name": "material_id", "type": "String", "required": True, "desc": "销售单物料编码"},
             {"name": "qty", "type": "Integer", "required": True, "desc": "发货数量(>0)"},
         ],
-        "submission_criteria": "qty>0；销售单存在；**现有库存≥发货量**（治理化提交条件）",
+        "submission_criteria": "qty>0；销售单物料存在；**未发数量与现有库存均≥发货量**",
         "rule": "Create object：新增 delivery_note 行（状态=已发货）",
     },
 }
@@ -188,8 +189,8 @@ def _validate(action, params) -> str:
         if qty <= 0:
             return "qty 必须为正整数"
     elif action == "create_delivery":
-        if not params.get("so_id"):
-            return "so_id 必填"
+        if not params.get("so_id") or not params.get("material_id"):
+            return "so_id、material_id 必填"
         qty = _integer_parameter(params, "qty")
         if qty is None:
             return "qty 必须为整数"
@@ -292,15 +293,38 @@ def _h_create_purchase_requisition(cur, con, aid, action, params, user, approve)
 
 
 def _h_create_delivery(cur, con, aid, action, params, user, approve):
-    so_id, qty = params["so_id"], int(params["qty"])
-    cur.execute("SELECT customer_id, material_id FROM sales_order WHERE so_id=%s LIMIT 1", (so_id,))
-    so = cur.fetchone()
-    if not so:
+    so_id, mid, qty = params["so_id"], params["material_id"], int(params["qty"])
+    # 同一订单物料的并发审批必须串行，否则两个请求可能同时看到相同的未发数量。
+    cur.execute("SELECT pg_advisory_xact_lock(hashtext(%s))", (f"delivery:{so_id}:{mid}",))
+    cur.execute(
+        "SELECT customer_id, COALESCE(SUM(qty),0) FROM sales_order "
+        "WHERE so_id=%s AND material_id=%s GROUP BY customer_id ORDER BY customer_id",
+        (so_id, mid),
+    )
+    order_rows = cur.fetchmany(2)
+    if not order_rows:
         con.rollback()
-        _audit_action(aid, action, params, user, "reject", f"销售单 {so_id} 不存在", "delivery_note", ok=False)
-        return {"ok": False, "action_id": aid, "error": f"销售单 {so_id} 不存在"}
-    cust, mid = so
-    # 治理化提交条件：现有库存 ≥ 发货量（Palantir submission criteria）
+        detail = f"销售单物料 {so_id}/{mid} 不存在"
+        _audit_action(aid, action, params, user, "reject", detail, "delivery_note", ok=False)
+        return {"ok": False, "action_id": aid, "error": detail}
+    if len(order_rows) != 1:
+        con.rollback()
+        detail = f"销售单物料 {so_id}/{mid} 关联多个客户，拒绝发货"
+        _audit_action(aid, action, params, user, "reject", detail, "delivery_note", ok=False)
+        return {"ok": False, "action_id": aid, "error": detail}
+    cust, ordered = order_rows[0]
+    cur.execute(
+        "SELECT COALESCE(SUM(qty),0) FROM delivery_note WHERE so_id=%s AND material_id=%s",
+        (so_id, mid),
+    )
+    allocated = cur.fetchone()[0]
+    remaining = max(ordered - allocated, 0)
+    if qty > remaining:
+        con.rollback()
+        detail = f"未发数量不足：{so_id}/{mid} 剩余 {remaining} < 发货 {qty}"
+        _audit_action(aid, action, params, user, "reject", detail, "delivery_note", ok=False)
+        return {"ok": False, "action_id": aid, "error": f"提交条件不满足：{detail}"}
+    # 治理化提交条件：现有库存也必须覆盖本次发货量。
     cur.execute("SELECT COALESCE(SUM(qty),0) FROM inventory WHERE material_id=%s", (mid,))
     stock = cur.fetchone()[0]
     if stock < qty:
@@ -312,7 +336,9 @@ def _h_create_delivery(cur, con, aid, action, params, user, approve):
     did = params.get("_delivery_id") or _new_id("DN")
     params["_delivery_id"] = did   # pending→approve 复用同一 ID
     preview = {"delivery_id": did, "so_id": so_id, "customer_id": cust, "material_id": mid,
-               "qty": qty, "delivery_date": TODAY.isoformat(), "status": "已发货"}
+               "qty": qty, "ordered_qty": ordered, "previously_allocated": allocated,
+               "remaining_after": remaining - qty,
+               "delivery_date": TODAY.isoformat(), "status": "已发货"}
     if not approve:
         con.rollback()
         _record(aid, action, params, user, table="delivery_note", op="insert", pk_col="delivery_id",

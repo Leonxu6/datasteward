@@ -177,7 +177,7 @@ def _make_tools(principal):
         """执行一次**治理化写回 Action**（会改源系统数据，受写回权限约束、全程留审计、可回滚）。支持：
         - adjust_safety_stock(material_id, new_value)：调整物料安全库存阈值
         - create_purchase_requisition(material_id, supplier_id, qty)：生成采购申请
-        - create_delivery(so_id, qty)：发起发货（**提交条件：现有库存≥qty**，不足会被拒）
+        - create_delivery(so_id, material_id, qty)：发起发货（**订单未发量与现有库存均≥qty**）
         默认 approve=False 只返回『待审批预览』(不写库)；需人工在审批台批准、或明确 approve=True 才真正写回。
         仅当用户明确要求执行上述写操作时使用；只读查询一律用 run_sql。
         返回 JSON：ok / status(pending_approval) / preview / message / error。权限不足或提交条件不满足会被拒。"""
