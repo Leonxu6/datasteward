@@ -1,3 +1,5 @@
+import sqlite3
+
 import pytest
 
 from dm.app.pages import workshop
@@ -102,3 +104,30 @@ def test_queue_query_rejects_invalid_limits_before_connect(monkeypatch, limit):
 
     with pytest.raises(ValueError, match="queue limit"):
         workshop._q("SELECT queue", limit=limit)
+
+
+def test_delivery_queue_aggregates_repeated_lines_and_subtracts_allocations():
+    connection = sqlite3.connect(":memory:")
+    connection.executescript(
+        """
+        CREATE TABLE sales_order (so_id TEXT, material_id TEXT, qty INTEGER, status TEXT);
+        CREATE TABLE delivery_note (so_id TEXT, material_id TEXT, qty INTEGER);
+        CREATE TABLE inventory (material_id TEXT, qty INTEGER);
+        INSERT INTO sales_order VALUES
+          ('SO-1', 'M-1', 5, '未完成'),
+          ('SO-1', 'M-1', 7, '未完成'),
+          ('SO-2', 'M-2', 4, '未完成'),
+          ('SO-3', 'M-3', 8, '已取消');
+        INSERT INTO delivery_note VALUES
+          ('SO-1', 'M-1', 3),
+          ('SO-1', 'M-1', 2),
+          ('SO-2', 'M-2', 4);
+        INSERT INTO inventory VALUES ('M-1', 4), ('M-1', 6), ('M-2', 20);
+        """
+    )
+    try:
+        rows = connection.execute(workshop._DELIVERY_QUEUE_SQL).fetchall()
+    finally:
+        connection.close()
+
+    assert rows == [("SO-1", "M-1", 7, 10)]

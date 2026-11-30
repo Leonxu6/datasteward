@@ -18,6 +18,21 @@ from dm.warehouse.store import connect_ro
 _QUEUE_PAGE_SIZE = 15
 _MAX_QUEUE_QUERY_ROWS = 100
 
+_DELIVERY_QUEUE_SQL = (
+    "SELECT so.so_id, so.material_id, "
+    "SUM(so.qty)-COALESCE(MAX(d.allocated),0) AS qty, "
+    "COALESCE(MAX(inv.stock),0) AS stock "
+    "FROM sales_order so LEFT JOIN "
+    "(SELECT material_id, SUM(qty) stock FROM inventory GROUP BY material_id) inv "
+    "ON inv.material_id=so.material_id LEFT JOIN "
+    "(SELECT so_id, material_id, SUM(qty) allocated FROM delivery_note "
+    "GROUP BY so_id, material_id) d "
+    "ON d.so_id=so.so_id AND d.material_id=so.material_id "
+    "WHERE so.status='未完成' GROUP BY so.so_id, so.material_id "
+    "HAVING SUM(so.qty)>COALESCE(MAX(d.allocated),0) "
+    "ORDER BY so.so_id, so.material_id"
+)
+
 
 def _queue_records(description: object, rows: object) -> list[dict]:
     """Convert a driver batch without silently truncating malformed queue rows."""
@@ -112,25 +127,26 @@ def render():
 
     with t1:
         try:
-            rows, truncated = _q(
-                "SELECT so.so_id, so.material_id, so.qty, COALESCE(inv.stock,0) AS stock "
-                "FROM sales_order so LEFT JOIN "
-                "(SELECT material_id, SUM(qty) stock FROM inventory GROUP BY material_id) inv "
-                "ON inv.material_id=so.material_id WHERE so.status='未完成' ORDER BY so.so_id")
+            rows, truncated = _q(_DELIVERY_QUEUE_SQL)
         except Exception as exc:  # noqa: BLE001
             C.banner(safe_error_summary("读取发货任务", exc))
             return
-        shippable = [r for r in rows if r["stock"] >= r["qty"]]
+        shippable = [r for r in rows if min(r["stock"], r["qty"]) > 0]
         C.kpi_row([("本页未完成订单", len(rows), "", "info"),
-                   ("库存充足可发", len(shippable), "", "ok")], min_w=140)
+                   ("有库存可发", len(shippable), "支持部分发货", "ok")], min_w=140)
         if truncated:
             st.caption(f"结果超过 {_QUEUE_PAGE_SIZE} 条；本页仅显示最靠前的任务，请处理后刷新。")
         for r in rows:
-            ok = r["stock"] >= r["qty"]
-            tag = "✅ 库存充足" if ok else "⛔ 库存不足"
-            with C.card(f'{r["so_id"]} · 物料 {r["material_id"]} 需 {r["qty"]}，库存 {r["stock"]}（{tag}）'):
+            available = max(0, min(int(r["stock"]), int(r["qty"])))
+            ok = available > 0
+            tag = f"✅ 本次最多可发 {available}" if ok else "⛔ 无库存"
+            with C.card(f'{r["so_id"]} · 物料 {r["material_id"]} 待发 {r["qty"]}，库存 {r["stock"]}（{tag}）'):
                 c1, c2 = st.columns([3, 2])
-                q = c1.number_input("发货数量", min_value=1, value=int(r["qty"]), key=f"dq_{r['so_id']}_{r['material_id']}")
+                q = c1.number_input(
+                    "发货数量", min_value=1, max_value=max(1, available),
+                    value=max(1, available), key=f"dq_{r['so_id']}_{r['material_id']}",
+                    disabled=not ok,
+                )
                 if c2.button("发起发货", key=f"dn_{r['so_id']}_{r['material_id']}", disabled=not ok):
                     try:
                         res = execute_action(
