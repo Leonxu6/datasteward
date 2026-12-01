@@ -65,6 +65,21 @@ def _dashboard():
                             use_container_width=True, config={"displayModeBar": False})
 
 
+_SALES_FULFILLMENT_SQL = (
+    "WITH ordered AS ("
+    "SELECT so_id, material_id, SUM(qty) AS ordered_qty FROM sales_order "
+    "GROUP BY so_id, material_id), "
+    "shipped AS ("
+    "SELECT so_id, material_id, SUM(qty) AS shipped_qty FROM delivery_note "
+    "GROUP BY so_id, material_id) "
+    "SELECT o.so_id AS 销售单, o.material_id AS 物料, o.ordered_qty AS 订单量, "
+    "COALESCE(s.shipped_qty,0) AS 已发, "
+    "o.ordered_qty-COALESCE(s.shipped_qty,0) AS 待发 FROM ordered o "
+    "LEFT JOIN shipped s ON s.so_id=o.so_id AND s.material_id=o.material_id "
+    "ORDER BY o.so_id, o.material_id LIMIT 200"
+)
+
+
 _REPORTS = {
     "库存概览（物料×仓库）": (
         "SELECT i.material_id AS 物料, m.name AS 物料名称, i.warehouse_id AS 仓库, "
@@ -80,12 +95,7 @@ _REPORTS = {
         "SELECT po_id AS 采购单, supplier_id AS 供应商, material_id AS 物料, qty AS 数量, "
         "expected_date AS 预计到货, status AS 状态 FROM purchase_order "
         "WHERE status='未完成' ORDER BY expected_date LIMIT 200"),
-    "销售履约（订单 vs 已发）": (
-        "SELECT so.so_id AS 销售单, so.material_id AS 物料, so.qty AS 订单量, "
-        "COALESCE(d.shipped,0) AS 已发, so.qty-COALESCE(d.shipped,0) AS 待发 FROM sales_order so "
-        "LEFT JOIN (SELECT so_id, material_id, SUM(qty) shipped FROM delivery_note "
-        "GROUP BY so_id, material_id) d ON d.so_id=so.so_id AND d.material_id=so.material_id "
-        "ORDER BY so.so_id LIMIT 200"),
+    "销售履约（订单 vs 已发）": _SALES_FULFILLMENT_SQL,
 }
 
 
