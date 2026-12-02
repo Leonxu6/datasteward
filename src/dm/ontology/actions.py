@@ -416,15 +416,33 @@ def rollback_action(action_id, user: User = None) -> dict:
     return {"ok": True, "message": f"已回滚：{detail}"}
 
 
-def pending_actions() -> list:
+def _displayable_action_record(rec: object) -> bool:
+    """Return whether a latest action record is safe for the approval/history UI."""
+    if not isinstance(rec, dict):
+        return False
+    text_fields = ("action_id", "ts", "action", "target", "user", "role")
+    if any(not isinstance(rec.get(field), str) or not rec[field] for field in text_fields):
+        return False
+    return rec.get("status") in {"pending", "executed", "rolled_back"} and all(
+        field in rec for field in ("before", "after")
+    )
+
+
+def _latest_action_records() -> list:
+    """Return displayable latest states without reviving an older state after a bad row."""
     seen = {}
-    for r in read_log("action_log"):
-        seen[r["action_id"]] = r
-    return [r for r in seen.values() if r["status"] == "pending"]
+    for rec in read_log("action_log"):
+        if not isinstance(rec, dict):
+            continue
+        action_id = rec.get("action_id")
+        if isinstance(action_id, str) and action_id:
+            seen[action_id] = rec
+    return [rec for rec in seen.values() if _displayable_action_record(rec)]
+
+
+def pending_actions() -> list:
+    return [rec for rec in _latest_action_records() if rec["status"] == "pending"]
 
 
 def action_history() -> list:
-    seen = {}
-    for r in read_log("action_log"):
-        seen[r["action_id"]] = r
-    return list(seen.values())
+    return _latest_action_records()
