@@ -119,6 +119,18 @@ def load_json_mapping(path: Path) -> dict:
     return raw if isinstance(raw, dict) else {}
 
 
+def _fsync_directory(path: Path) -> None:
+    """Persist a completed rename on platforms that support directory handles."""
+    if not hasattr(os, "O_DIRECTORY"):
+        return
+    flags = os.O_RDONLY | os.O_DIRECTORY | getattr(os, "O_CLOEXEC", 0)
+    fd = os.open(path, flags)
+    try:
+        os.fsync(fd)
+    finally:
+        os.close(fd)
+
+
 def atomic_write_json(path: Path, value: dict) -> None:
     """Atomically replace a JSON state file so crashes cannot leave partial content."""
     path = _path(path, field="state path")
@@ -134,6 +146,7 @@ def atomic_write_json(path: Path, value: dict) -> None:
             handle.flush()
             os.fsync(handle.fileno())
         os.replace(temp_path, path)
+        _fsync_directory(path.parent)
     except Exception:
         temp_path.unlink(missing_ok=True)
         raise
