@@ -20,6 +20,15 @@ class HealthAlertInputError(ValueError):
     """Raised when the health-check summary cannot be trusted."""
 
 
+def deliver_alert(push, text: str) -> bool:
+    """Return whether one alert was delivered without terminating the sensor."""
+    try:
+        push(text)
+    except (Exception, SystemExit):  # webhook configuration errors use SystemExit
+        return False
+    return True
+
+
 def _clean(value: object, *, fallback: str, limit: int) -> str:
     text = value if isinstance(value, str) else str(value) if value is not None else fallback
     text = _BIDI.sub("", _CONTROL.sub("", text)).strip()

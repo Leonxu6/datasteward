@@ -3,6 +3,7 @@ from dagster import DefaultSensorStatus, SensorEvaluationContext, SkipReason, se
 
 from dm.orchestration.health_alerts import (
     HealthAlertInputError,
+    deliver_alert,
     failure_cursor,
     normalize_failures,
     render_failure_alert,
@@ -30,9 +31,7 @@ def health_alert_sensor(context: SensorEvaluationContext):
 
     if not failures:
         if context.cursor and context.cursor != "[]":
-            try:
-                push_webhook(_RECOVERY_MESSAGE)
-            except Exception:
+            if not deliver_alert(push_webhook, _RECOVERY_MESSAGE):
                 return SkipReason(_PUSH_FAILURE)
         context.update_cursor("[]")
         return SkipReason("健康检查全部通过")
@@ -41,9 +40,7 @@ def health_alert_sensor(context: SensorEvaluationContext):
     if cursor == context.cursor:
         return SkipReason(f"告警未变化（{len(failures)} 项 fail），不重复推送")
 
-    try:
-        push_webhook(render_failure_alert(failures))
-    except Exception:
+    if not deliver_alert(push_webhook, render_failure_alert(failures)):
         return SkipReason(_PUSH_FAILURE)
 
     context.update_cursor(cursor)
