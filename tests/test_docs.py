@@ -37,6 +37,12 @@ def test_chunk_text_rejects_non_text_input():
         chunk_text(None)
 
 
+@pytest.mark.parametrize("text", ["", "   ", "\n\t"])
+def test_chunk_text_rejects_empty_documents(text):
+    with pytest.raises(ValueError, match="document text must not be empty"):
+        chunk_text(text)
+
+
 def test_embed_hash_dim_and_deterministic():
     a = embed_one("逾期违约金 0.5% 封顶 5%")
     b = embed_one("逾期违约金 0.5% 封顶 5%")

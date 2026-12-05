@@ -103,6 +103,29 @@ def test_reindex_rejects_incomplete_embedding_batches_before_deleting_old_chunks
     assert connection.closed
 
 
+def test_reindex_rejects_empty_sources_before_embedding_or_deleting_old_chunks(
+    monkeypatch, tmp_path
+):
+    source = tmp_path / "document.txt"
+    source.write_text(" \n\t ", encoding="utf-8")
+    connection = _Connection(
+        [("DOC1", "manual", "Manual", "", str(source), "new-hash", "old-hash")]
+    )
+    embedding_calls = []
+    monkeypatch.setattr(index, "init_schema", lambda: None)
+    monkeypatch.setattr(index, "connect_vec", lambda *, autocommit: connection)
+    monkeypatch.setattr(index, "embed", lambda chunks: embedding_calls.append(chunks))
+
+    with pytest.raises(ValueError, match="document text must not be empty"):
+        index.reindex(verbose=False)
+
+    assert embedding_calls == []
+    assert connection.commits == 0
+    assert connection.rollbacks == 1
+    assert not any(statement.startswith("DELETE FROM doc_chunk") for statement in connection.statements)
+    assert connection.closed
+
+
 def test_reindex_allows_nullable_document_title_in_verbose_output(monkeypatch, tmp_path, capsys):
     source = tmp_path / "document.txt"
     source.write_text("A useful document", encoding="utf-8")

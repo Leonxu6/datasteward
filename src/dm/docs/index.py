@@ -48,6 +48,8 @@ def chunk_text(text, target=380, overlap=80):
         raise ValueError("overlap must be smaller than target")
     if not isinstance(text, str):
         raise ValueError("text must be a string")
+    if not text.strip():
+        raise ValueError("document text must not be empty")
     paras = [p.strip() for p in re.split(r"\n\s*\n|\n", text) if p.strip()]
     chunks, buf = [], ""
     for p in paras:
@@ -66,7 +68,7 @@ def chunk_text(text, target=380, overlap=80):
                 i += target - overlap
     if buf:
         chunks.append(buf)
-    return chunks or [text.strip()]
+    return chunks
 
 
 def reindex(force=False, verbose=True):
