@@ -44,12 +44,25 @@ def test_search_row_validation_rejects_malformed_metadata():
     for value in (
         None,
         ("too", "short"),
+        ("", "type", "title", "S001", 0, "content", 0.8),
+        ("doc", ["type"], "title", "S001", 0, "content", 0.8),
+        ("doc", "type", ["title"], "S001", 0, "content", 0.8),
         ("doc", "type", "title", ["S001"], 0, "content", 0.8),
+        ("doc", "type", "title", "S001", True, "content", 0.8),
+        ("doc", "type", "title", "S001", -1, "content", 0.8),
         ("doc", "type", "title", "S001", 0, None, 0.8),
         ("doc", "type", "title", "S001", 0, "content", float("nan")),
     ):
         with pytest.raises(ValueError):
             docs_search._search_row(value)
+
+
+def test_search_row_normalizes_nullable_display_metadata():
+    row = ("doc-1", None, None, None, 0, "content", 0.8)
+
+    assert docs_search._search_row(row) == (
+        "doc-1", "", "", "", 0, "content", 0.8
+    )
 
 
 def test_search_closes_cursor_and_connection_after_fetch(monkeypatch):

@@ -70,12 +70,21 @@ def _vector_score(value: object) -> float:
 def _search_row(row: object) -> tuple:
     if not isinstance(row, (tuple, list)) or len(row) != 7:
         raise ValueError("vector search returned malformed row metadata")
-    if row[3] is not None and not isinstance(row[3], str):
-        raise ValueError("vector search entities must be text or null")
+    if not isinstance(row[0], str) or not row[0]:
+        raise ValueError("vector search document id must be non-empty text")
+    for index, field in ((1, "document type"), (2, "title"), (3, "entities")):
+        if row[index] is not None and not isinstance(row[index], str):
+            raise ValueError(f"vector search {field} must be text or null")
+    if isinstance(row[4], bool) or not isinstance(row[4], int) or row[4] < 0:
+        raise ValueError("vector search chunk number must be a non-negative integer")
     if not isinstance(row[5], str):
         raise ValueError("vector search content must be text")
     _vector_score(row[6])
-    return tuple(row)
+    normalized = list(row)
+    for index in (1, 2, 3):
+        if normalized[index] is None:
+            normalized[index] = ""
+    return tuple(normalized)
 
 
 def search(query: str, top_k: int = 5):
