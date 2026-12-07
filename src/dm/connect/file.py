@@ -1,4 +1,6 @@
 """文件连接器：CSV / Excel（接 MES 导出、线下台账）。"""
+import csv
+import io
 import os
 import stat
 from os import PathLike
@@ -84,13 +86,34 @@ class FileConnector(Connector):
         return name
 
     @classmethod
-    def _normalize_columns(cls, df):
-        names = [cls._normalize_column_name(column) for column in df.columns]
+    def _normalized_column_names(cls, columns) -> list[str]:
+        names = [cls._normalize_column_name(column) for column in columns]
         folded = [name.casefold() for name in names]
         if len(folded) != len(set(folded)):
             raise ValueError("文件列名规范化后存在重复")
+        return names
+
+    @classmethod
+    def _normalize_columns(cls, df):
+        names = cls._normalized_column_names(df.columns)
         df.columns = names
         return df
+
+    @classmethod
+    def _validate_csv_header(cls, handle) -> None:
+        """Reject duplicate source headers before pandas can silently mangle them."""
+        text = io.TextIOWrapper(handle, encoding="utf-8-sig", newline="")
+        try:
+            try:
+                header = next(csv.reader(text))
+            except StopIteration:
+                return
+            except (csv.Error, UnicodeError) as exc:
+                raise ValueError("CSV 表头无法解析") from exc
+            cls._normalized_column_names(header)
+        finally:
+            text.detach()
+            handle.seek(0)
 
     def _supported_files(self, d: Optional[Path] = None) -> list[Path]:
         d = d or self._validated_dir()
@@ -160,6 +183,7 @@ class FileConnector(Connector):
             with os.fdopen(descriptor, "rb") as handle:
                 descriptor = -1
                 if path.suffix.lower() == ".csv":
+                    self._validate_csv_header(handle)
                     return pd.read_csv(handle, nrows=nrows)
                 return pd.read_excel(handle, nrows=nrows)
         finally:

@@ -109,6 +109,27 @@ def test_introspect_rejects_casefold_ambiguous_stems(tmp_path):
         _connector(tmp_path).introspect()
 
 
+@pytest.mark.parametrize("header", ["id,id", "ID,id"])
+def test_csv_reader_rejects_duplicate_source_headers_before_pandas_mangles_them(
+    tmp_path, header
+):
+    (tmp_path / "orders.csv").write_text(f"{header}\n1,2\n", encoding="utf-8")
+
+    with pytest.raises(ValueError, match="列名规范化后存在重复"):
+        _connector(tmp_path).read_table("orders")
+
+
+def test_csv_header_parser_preserves_quoted_commas_and_utf8_bom(tmp_path):
+    (tmp_path / "orders.csv").write_bytes(
+        '\ufeff"order,id",name\n1,alpha\n'.encode("utf-8")
+    )
+
+    columns, rows = _connector(tmp_path).read_table("orders")
+
+    assert columns == ["order,id", "name"]
+    assert rows == [(1, "alpha")]
+
+
 def test_duplicate_stem_keeps_csv_priority(tmp_path):
     (tmp_path / "orders.csv").write_text("id\n7\n", encoding="utf-8"); (tmp_path / "orders.xlsx").write_text("not a real workbook", encoding="utf-8")
     columns, rows = _connector(tmp_path).read_table("orders")
