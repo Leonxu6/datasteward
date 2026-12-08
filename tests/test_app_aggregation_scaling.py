@@ -1,4 +1,4 @@
-from dm.app.data import agg_eval, agg_sessions
+from dm.app.data import agg_eval, agg_sessions, session_steps
 
 
 class IterationCountingList(list):
@@ -29,6 +29,23 @@ def test_session_aggregation_groups_input_in_one_pass():
         "sid": "s2", "question": "second", "answer": "done",
         "channel": "web", "ts": "", "steps": 2,
     }
+
+
+def test_session_views_tolerate_malformed_persisted_step_numbers():
+    steps = [
+        {"session_id": "s1", "step_no": "2", "question": "corrupt"},
+        {"session_id": "s1", "step_no": 2, "final_answer": "second"},
+        {"session_id": "s1", "step_no": True, "final_answer": "corrupt boolean"},
+        {"session_id": "s1", "step_no": 1, "question": "first"},
+    ]
+
+    result = agg_sessions(steps)
+
+    assert result["recent"] == [{
+        "sid": "s1", "question": "first", "answer": "corrupt boolean",
+        "channel": "", "ts": "", "steps": 4,
+    }]
+    assert session_steps("s1", steps) == [steps[3], steps[1], steps[0], steps[2]]
 
 
 def test_eval_aggregation_groups_input_in_one_pass():

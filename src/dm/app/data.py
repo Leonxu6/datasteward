@@ -40,6 +40,14 @@ def _ts(s):
         return None
 
 
+def _step_sort_key(step: Mapping) -> tuple[int, int]:
+    """Sort valid persisted step numbers first without trusting old log rows."""
+    value = step.get("step_no")
+    if isinstance(value, bool) or not isinstance(value, int) or value < 0:
+        return (1, 0)
+    return (0, value)
+
+
 def _reject_json_constant(value: str):
     raise ValueError(f"non-standard JSON constant is not allowed: {value}")
 
@@ -172,7 +180,7 @@ def agg_sessions(steps) -> dict:
     order = list(grouped)
     channels, step_counts, recent, days = Counter(), [], [], Counter()
     for sid in order:
-        ss = sorted(grouped[sid], key=lambda s: s.get("step_no", 0))
+        ss = sorted(grouped[sid], key=_step_sort_key)
         head = ss[0] if ss else {}
         channels[head.get("channel") or "?"] += 1
         step_counts.append(len(ss))
@@ -193,7 +201,7 @@ def agg_sessions(steps) -> dict:
 
 
 def session_steps(sid, steps):
-    return sorted((s for s in steps if s.get("session_id") == sid), key=lambda s: s.get("step_no", 0))
+    return sorted((s for s in steps if s.get("session_id") == sid), key=_step_sort_key)
 
 
 def parse_tool_call(content):
