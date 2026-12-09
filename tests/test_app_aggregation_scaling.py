@@ -65,3 +65,21 @@ def test_eval_aggregation_groups_input_in_one_pass():
         {"run_id": "r2", "total": 1, "passed": 0, "rate": 0, "ts": "2026-10-18"},
     ]
     assert result["latest_rows"] == [runs[1]]
+
+
+def test_session_and_eval_aggregation_ignore_structured_group_identifiers():
+    steps = [
+        {"session_id": ["s1"], "step_no": 1},
+        {"session_id": {"id": "s2"}, "step_no": 1},
+        {"session_id": "s3", "step_no": 1},
+    ]
+    runs = [
+        {"run_id": ["r1"], "category": "ignored"},
+        {"run_id": {"id": "r2"}, "category": "ignored"},
+        {"run_id": "r3", "category": ["policy"], "passed": True},
+    ]
+
+    assert agg_sessions(steps)["order"] == ["s3"]
+    result = agg_eval(runs)
+    assert result["order"] == ["r3"]
+    assert result["by_cat"] == [{"cat": "?", "passed": 1, "total": 1, "rate": 100}]

@@ -46,3 +46,16 @@ def test_audit_aggregation_averages_large_finite_durations_without_overflow():
     result = agg_audit([{"duration_ms": 1e308}, {"duration_ms": 1e308}])
 
     assert result["avg_ms"] == round(1e308)
+
+
+def test_audit_aggregation_tolerates_structured_display_fields_from_old_logs():
+    rows = [
+        {"tool_name": ["query"], "tables_touched": ["inventory"]},
+        {"tool_name": {"name": "metric"}, "tables_touched": {"table": "sales"}},
+        {"tool_name": "query", "tables_touched": "inventory, material"},
+    ]
+
+    result = agg_audit(rows)
+
+    assert result["by_tool"] == {"?": 2, "query": 1}
+    assert result["by_table"] == [("inventory", 1), ("material", 1)]

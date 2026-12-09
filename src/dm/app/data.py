@@ -48,6 +48,16 @@ def _step_sort_key(step: Mapping) -> tuple[int, int]:
     return (0, value)
 
 
+def _log_text(value: object, *, fallback: str = "?") -> str:
+    """Keep malformed JSON containers out of display labels and mapping keys."""
+    return value if isinstance(value, str) and value else fallback
+
+
+def _log_group_id(value: object) -> str | None:
+    """Return a usable persisted group identifier without trusting arbitrary JSON."""
+    return value if isinstance(value, str) and value else None
+
+
 def _reject_json_constant(value: str):
     raise ValueError(f"non-standard JSON constant is not allowed: {value}")
 
@@ -152,10 +162,13 @@ def agg_audit(logs) -> dict:
         )
     else:
         average_duration = None
-    tools = Counter((r.get("tool_name") or "?") for r in logs)
+    tools = Counter(_log_text(r.get("tool_name")) for r in logs)
     tables = Counter()
     for r in logs:
-        for t in str(r.get("tables_touched") or "").split(","):
+        tables_touched = r.get("tables_touched")
+        if not isinstance(tables_touched, str):
+            continue
+        for t in tables_touched.split(","):
             t = t.strip()
             if t:
                 tables[t] += 1
@@ -174,8 +187,8 @@ def agg_audit(logs) -> dict:
 def agg_sessions(steps) -> dict:
     grouped = {}
     for step in steps:
-        sid = step.get("session_id")
-        if sid:
+        sid = _log_group_id(step.get("session_id"))
+        if sid is not None:
             grouped.setdefault(sid, []).append(step)
     order = list(grouped)
     channels, step_counts, recent, days = Counter(), [], [], Counter()
@@ -225,8 +238,8 @@ def parse_tool_call(content):
 def agg_eval(runs) -> dict:
     by = {}
     for row in runs:
-        run_id = row.get("run_id")
-        if run_id:
+        run_id = _log_group_id(row.get("run_id"))
+        if run_id is not None:
             by.setdefault(run_id, []).append(row)
     order = list(by)
     trend = []
@@ -240,7 +253,7 @@ def agg_eval(runs) -> dict:
     latest_rows = by[order[-1]] if order else []
     cats = {}
     for r in latest_rows:
-        c = r.get("category") or "?"
+        c = _log_text(r.get("category"))
         cats.setdefault(c, [0, 0])
         cats[c][1] += 1
         if r.get("passed"):
