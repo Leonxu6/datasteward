@@ -246,7 +246,7 @@ def agg_eval(runs) -> dict:
     for rid in order:
         rr = by[rid]
         total = len(rr)
-        passed = sum(1 for r in rr if r.get("passed"))
+        passed = sum(1 for r in rr if r.get("passed") is True)
         trend.append({"run_id": rid, "total": total, "passed": passed,
                       "rate": round(passed / total * 100) if total else 0,
                       "ts": rr[0].get("ts") if rr else ""})
@@ -256,7 +256,7 @@ def agg_eval(runs) -> dict:
         c = _log_text(r.get("category"))
         cats.setdefault(c, [0, 0])
         cats[c][1] += 1
-        if r.get("passed"):
+        if r.get("passed") is True:
             cats[c][0] += 1
     by_cat = [{"cat": c, "passed": v[0], "total": v[1], "rate": round(v[0] / v[1] * 100) if v[1] else 0}
               for c, v in cats.items()]

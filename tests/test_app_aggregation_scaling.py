@@ -83,3 +83,22 @@ def test_session_and_eval_aggregation_ignore_structured_group_identifiers():
     result = agg_eval(runs)
     assert result["order"] == ["r3"]
     assert result["by_cat"] == [{"cat": "?", "passed": 1, "total": 1, "rate": 100}]
+
+
+def test_eval_aggregation_requires_explicit_boolean_pass_results():
+    runs = [
+        {"run_id": "r1", "category": "policy", "passed": True},
+        {"run_id": "r1", "category": "policy", "passed": False},
+        {"run_id": "r1", "category": "policy", "passed": "false"},
+        {"run_id": "r1", "category": "policy", "passed": 1},
+        {"run_id": "r1", "category": "policy"},
+    ]
+
+    result = agg_eval(runs)
+
+    assert result["latest"] == {
+        "run_id": "r1", "total": 5, "passed": 1, "rate": 20, "ts": None,
+    }
+    assert result["by_cat"] == [
+        {"cat": "policy", "passed": 1, "total": 5, "rate": 20},
+    ]

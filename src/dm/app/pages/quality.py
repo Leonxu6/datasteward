@@ -50,13 +50,13 @@ def render():
             return
         rid = st.selectbox("选择跑批", e["order"][::-1])
         rows = e["by_run"][rid]
-        passed = sum(1 for r in rows if r.get("passed"))
+        passed = sum(1 for r in rows if r.get("passed") is True)
         C.kpi_row([
             ("通过", f'{passed}/{len(rows)}', "", "ok" if passed == len(rows) else "warn"),
             ("通过率", round(passed / len(rows) * 100) if rows else 0, "%", "info"),
         ], min_w=120)
         df = pd.DataFrame(rows)
-        df.insert(0, "结果", df["passed"].map(lambda p: "✅" if p else "❌"))
+        df.insert(0, "结果", df["passed"].map(lambda p: "✅" if p is True else "❌"))
         show = [c for c in ["结果", "case_id", "category", "question", "expected", "got", "grader", "session_id"]
                 if c in df.columns]
         st.dataframe(df[show], use_container_width=True, hide_index=True, height=440)
