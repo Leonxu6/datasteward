@@ -33,3 +33,23 @@ def test_read_bounded_text_rejects_path_swap_during_open(tmp_path, monkeypatch):
     monkeypatch.setattr(os, "open", swap_then_open)
     with pytest.raises(ValueError, match="changed while it was being opened"):
         read_bounded_text(original, max_bytes=1024)
+
+
+def test_read_bounded_text_rejects_in_place_mutation_during_read(tmp_path, monkeypatch):
+    artifact = tmp_path / "artifact.json"
+    artifact.write_text('{"state":"before"}', encoding="utf-8")
+    original_read = os.read
+    changed = False
+
+    def read_and_change(descriptor, size):
+        nonlocal changed
+        chunk = original_read(descriptor, size)
+        if chunk and not changed:
+            changed = True
+            artifact.write_text('{"state":"after!"}', encoding="utf-8")
+        return chunk
+
+    monkeypatch.setattr(os, "read", read_and_change)
+
+    with pytest.raises(ValueError, match="changed while it was being read"):
+        read_bounded_text(artifact, max_bytes=1024)

@@ -31,6 +31,13 @@ def read_bounded_text(path: Path, *, max_bytes: int) -> str:
             raise ValueError("artifact must be a regular file")
         if metadata.st_size > max_bytes:
             raise ValueError("artifact exceeds its size limit")
+        signature = (
+            metadata.st_dev,
+            metadata.st_ino,
+            metadata.st_size,
+            metadata.st_mtime_ns,
+            metadata.st_ctime_ns,
+        )
         chunks: list[bytes] = []
         remaining = max_bytes + 1
         while remaining:
@@ -42,6 +49,16 @@ def read_bounded_text(path: Path, *, max_bytes: int) -> str:
         payload = b"".join(chunks)
         if len(payload) > max_bytes:
             raise ValueError("artifact exceeds its size limit")
+        final_metadata = os.fstat(fd)
+        final_signature = (
+            final_metadata.st_dev,
+            final_metadata.st_ino,
+            final_metadata.st_size,
+            final_metadata.st_mtime_ns,
+            final_metadata.st_ctime_ns,
+        )
+        if final_signature != signature or len(payload) != final_metadata.st_size:
+            raise ValueError("artifact changed while it was being read")
         return payload.decode("utf-8")
     finally:
         os.close(fd)
