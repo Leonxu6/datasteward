@@ -32,6 +32,7 @@ from dm.channels.validation import (
 from dm.yaml_utils import safe_load_unique
 
 DEFAULT_ROLE = "仓管"
+_STAFF_ID_MAX_CHARS = 120
 _ROLE_MAP_MAX_CHARS = 200_000
 _ROLE_MAP_MAX_BYTES = 200_000
 _ROLE_MAP_READ_CHUNK_BYTES = 64 * 1024
@@ -153,6 +154,17 @@ def _normalize_secret(value):
     return value
 
 
+def _staff_id(value) -> str:
+    """Keep role-map identities exact instead of coercing ambiguous YAML values."""
+    if not isinstance(value, str) or not value or value != value.strip():
+        raise ValueError("staff id must be non-empty unpadded text")
+    if len(value) > _STAFF_ID_MAX_CHARS:
+        raise ValueError(f"staff id must be at most {_STAFF_ID_MAX_CHARS} characters")
+    if any(ord(ch) < 32 or ord(ch) == 127 for ch in value):
+        raise ValueError("staff id must not contain control characters")
+    return value
+
+
 def push_webhook(text, webhook=None, secret=None):
     """向钉钉自定义群机器人发送一条经过前置校验的文本消息。"""
     webhook = webhook or os.environ.get("DINGTALK_WEBHOOK")
@@ -231,7 +243,7 @@ class _RoleMap:
             for sid, value in raw.items():
                 role = value.get("role") if isinstance(value, dict) else value
                 role = str(role or DEFAULT_ROLE).strip() or DEFAULT_ROLE
-                normalized[str(sid).strip()] = role
+                normalized[_staff_id(sid)] = role
             self._map = normalized
             print(f"[钉钉] 角色映射已加载：{len(self._map)} 人（{self.path}）")
         except Exception as exc:  # noqa: BLE001
@@ -241,7 +253,11 @@ class _RoleMap:
 
     def role_of(self, staff_id) -> str:
         self._refresh()
-        return self._map.get(str(staff_id or "").strip(), DEFAULT_ROLE)
+        try:
+            identity = _staff_id(staff_id)
+        except ValueError:
+            return DEFAULT_ROLE
+        return self._map.get(identity, DEFAULT_ROLE)
 
 
 def resolve_identity(incoming, role_map: _RoleMap) -> tuple[str, str]:

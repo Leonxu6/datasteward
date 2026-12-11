@@ -141,6 +141,24 @@ def test_role_map_duplicate_staff_keys_degrade_instead_of_overriding(tmp_path):
     assert rm.role_of("s001") == DEFAULT_ROLE
 
 
+@pytest.mark.parametrize(
+    "document",
+    [
+        'roles:\n  "": 管理层\n',
+        'roles:\n  " s001": 管理层\n',
+        'roles:\n  1: 管理层\n',
+    ],
+)
+def test_role_map_invalid_staff_identities_degrade_to_default(tmp_path, document):
+    p = tmp_path / "role_map.yaml"
+    p.write_text(document, encoding="utf-8")
+    rm = _RoleMap(path=str(p))
+
+    assert rm.role_of("") == DEFAULT_ROLE
+    assert rm.role_of("s001") == DEFAULT_ROLE
+    assert rm.role_of(1) == DEFAULT_ROLE
+
+
 def test_resolve_identity_nick_then_staff_then_anon(tmp_path):
     rm = _RoleMap(path=str(tmp_path / "nope.yaml"))
     assert resolve_identity(_msg(nick="张三", staff="s1"), rm) == ("张三", DEFAULT_ROLE)
