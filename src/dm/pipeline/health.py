@@ -24,6 +24,20 @@ _MAX_FLINK_OVERVIEW_BYTES = 1024 * 1024
 _MAX_FLINK_JOBS = 1000
 
 
+def _reject_json_constant(value: str) -> None:
+    raise ValueError(f"nonstandard JSON constant: {value}")
+
+
+def _unique_json_object(pairs: list[tuple[str, object]]) -> dict[str, object]:
+    """Reject duplicate monitoring fields instead of accepting the last value."""
+    result: dict[str, object] = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValueError(f"duplicate Flink overview field: {key}")
+        result[key] = value
+    return result
+
+
 def _load_flink_overview(response: object) -> object:
     """Decode one bounded UTF-8 JSON response from the Flink monitoring endpoint."""
     raw = response.read(_MAX_FLINK_OVERVIEW_BYTES + 1)
@@ -32,8 +46,12 @@ def _load_flink_overview(response: object) -> object:
     if len(raw) > _MAX_FLINK_OVERVIEW_BYTES:
         raise ValueError("Flink overview response exceeded its size limit")
     try:
-        return json.loads(bytes(raw).decode("utf-8"))
-    except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+        return json.loads(
+            bytes(raw).decode("utf-8"),
+            parse_constant=_reject_json_constant,
+            object_pairs_hook=_unique_json_object,
+        )
+    except (UnicodeDecodeError, json.JSONDecodeError, ValueError) as exc:
         raise ValueError("Flink overview response must be UTF-8 JSON") from exc
 
 

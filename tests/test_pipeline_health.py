@@ -157,6 +157,9 @@ def test_flink_overview_rejects_oversized_or_malformed_response_bodies():
         b"x" * (health._MAX_FLINK_OVERVIEW_BYTES + 1),
         b"\xff",
         b"{not-json}",
+        b'{"jobs":[],"jobs":[{"jid":"shadowed"}]}',
+        b'{"jobs":[],"duration":NaN}',
+        b'{"jobs":[],"duration":Infinity}',
     )
     for body in invalid_bodies:
         with patch.object(health.urllib.request, "urlopen", return_value=BytesIO(body)):
