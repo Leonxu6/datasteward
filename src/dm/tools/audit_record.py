@@ -23,7 +23,7 @@ def _safe_repr(value: object, *, limit: int = 1000) -> str:
         rendered = repr(value)
     except Exception:  # noqa: BLE001
         rendered = f"<{value.__class__.__name__}>"
-    return rendered[:limit]
+    return _sanitize_text(rendered)[:limit].rstrip()
 
 
 def _sanitize_text(value: str) -> str:

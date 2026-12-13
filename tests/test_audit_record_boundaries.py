@@ -30,6 +30,22 @@ def test_safe_json_sanitizes_custom_text_controls():
     assert json.loads(safe_json(Custom())) == "safe secret next"
 
 
+def test_safe_json_sanitizes_fallback_repr_controls():
+    class RecursiveWithBidiRepr:
+        def __repr__(self):
+            return "safe\u202eevil\nnext"
+
+    value = {"recursive": None, "broken": RecursiveWithBidiRepr()}
+    value["recursive"] = value
+
+    payload = json.loads(safe_json(value))
+
+    assert payload["serialization_error"] is True
+    assert "\u202e" not in payload["repr"]
+    assert "\n" not in payload["repr"]
+    assert "safe evil next" in payload["repr"]
+
+
 def test_safe_json_bounds_custom_text_conversion():
     class Custom:
         def __str__(self):
