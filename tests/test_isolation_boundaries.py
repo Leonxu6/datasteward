@@ -1,4 +1,5 @@
 import asyncio
+from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
 
 import pytest
@@ -53,6 +54,32 @@ def test_parse_dmjson_rejects_oversized_protocol_frame(monkeypatch):
     monkeypatch.setattr(_isolation, "_MAX_PROTOCOL_LINE_CHARS", 20)
     with pytest.raises(RuntimeError, match="大小上限"):
         _isolation._parse_dmjson('DMJSON:{"payload":"xxxxxxxx"}\n', "")
+
+
+def test_run_isolated_rejects_success_frame_from_failed_child():
+    completed = SimpleNamespace(
+        returncode=3,
+        stdout='DMJSON:{"ok":true}\n',
+        stderr="worker failed after emitting a frame",
+    )
+    with patch.object(_isolation.subprocess, "run", return_value=completed):
+        with pytest.raises(RuntimeError, match="退出码 3"):
+            _isolation.run_isolated("dm.example", [], 30)
+
+
+def test_arun_isolated_rejects_success_frame_from_failed_child():
+    class FailedProcess:
+        returncode = 4
+
+        async def communicate(self):
+            return b'DMJSON:{"ok":true}\n', b"worker failed"
+
+    async def exercise():
+        with patch("asyncio.create_subprocess_exec", new=AsyncMock(return_value=FailedProcess())):
+            with pytest.raises(RuntimeError, match="退出码 4"):
+                await _isolation.arun_isolated("dm.example", [], 30)
+
+    asyncio.run(exercise())
 
 
 def test_stop_and_reap_kills_and_waits_for_child():

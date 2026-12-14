@@ -73,6 +73,15 @@ def _parse_dmjson(out: str, err: str):
         raise RuntimeError(f"子进程 DMJSON 结果无效 ({exc.__class__.__name__})") from None
 
 
+def _parse_completed_dmjson(returncode: object, out: str, err: str):
+    """Accept a protocol result only from a child that exited successfully."""
+    if isinstance(returncode, bool) or not isinstance(returncode, int):
+        raise RuntimeError("子进程返回了无效退出状态")
+    if returncode != 0:
+        raise RuntimeError(f"子进程执行失败（退出码 {returncode}）")
+    return _parse_dmjson(out, err)
+
+
 def run_isolated(module: str, argv: list, timeout: int):
     """同步跑 `python -m <module> <argv...>`，解析 DMJSON 结果；超时/无结果抛 RuntimeError。"""
     timeout = _timeout_seconds(timeout)
@@ -85,7 +94,7 @@ def run_isolated(module: str, argv: list, timeout: int):
         )
     except subprocess.TimeoutExpired:
         raise RuntimeError(f"子进程超时（{timeout}s）: {module}") from None
-    return _parse_dmjson(p.stdout or "", p.stderr or "")
+    return _parse_completed_dmjson(p.returncode, p.stdout or "", p.stderr or "")
 
 
 async def _stop_and_reap(proc) -> None:
@@ -114,4 +123,8 @@ async def arun_isolated(module: str, argv: list, timeout: int):
     except asyncio.CancelledError:
         await _stop_and_reap(proc)
         raise
-    return _parse_dmjson(out_b.decode("utf-8", "replace"), err_b.decode("utf-8", "replace"))
+    return _parse_completed_dmjson(
+        proc.returncode,
+        out_b.decode("utf-8", "replace"),
+        err_b.decode("utf-8", "replace"),
+    )
