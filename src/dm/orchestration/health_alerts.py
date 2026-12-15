@@ -68,12 +68,11 @@ def normalize_failures(summary: object) -> tuple[dict[str, str], ...]:
         if check_id in healthy_ids or check_id in failure_ids:
             raise HealthAlertInputError(f"duplicate health result id: {check_id}")
         failure_ids.add(check_id)
-        failures.append({
-            "id": check_id,
-            "message": _clean(row.get("message"), fallback="检查失败", limit=_MAX_MESSAGE),
-        })
-        if len(failures) >= _MAX_FAILURES:
-            break
+        if len(failures) < _MAX_FAILURES:
+            failures.append({
+                "id": check_id,
+                "message": _clean(row.get("message"), fallback="检查失败", limit=_MAX_MESSAGE),
+            })
     failures.sort(key=lambda item: item["id"])
     return tuple(failures)
 
