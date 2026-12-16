@@ -126,17 +126,23 @@ def _add_dbt(datasets: dict, transforms: dict):
 
     for unique_id, node in iter_nodes(manifest, resource_type="model"):
         name = node["name"]
+        transform_name = f"dbt__{name}"
+        # The built-in governed catalog is authoritative.  A manifest supplied
+        # by an external project must not silently replace an existing dataset
+        # or transform merely by reusing its short dbt node name.
+        if name in datasets or transform_name in transforms:
+            continue
         layer = model_layer(node)
         datasets[name] = Dataset(
             name=name,
             tier=Tier.DW.value,
             backing=f"{DW_SCHEMA}.{name}",
-            transform=f"dbt__{name}",
+            transform=transform_name,
             description=node.get("description") or f"dbt 模型（{layer} 层）",
         )
         parents = [parent for parent in parent_names(manifest, unique_id) if parent in datasets and parent != name]
-        transforms[f"dbt__{name}"] = Transform(
-            name=f"dbt__{name}",
+        transforms[transform_name] = Transform(
+            name=transform_name,
             kind="dbt",
             inputs=parents,
             outputs=[name],

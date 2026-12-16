@@ -35,3 +35,30 @@ def test_add_dbt_registers_seed_models_and_known_parents(tmp_path, monkeypatch):
     assert datasets["orders_dwd"].transform == "dbt__orders_dwd"
     assert transforms["dbt__orders_dwd"].inputs == ["raw_orders", "country_codes"]
     assert transforms["dbt__orders_dwd"].outputs == ["orders_dwd"]
+
+
+def test_add_dbt_does_not_replace_an_existing_governed_dataset(tmp_path, monkeypatch):
+    target = tmp_path / "target"
+    target.mkdir()
+    manifest = {
+        "nodes": {
+            "model.external.orders": {
+                "resource_type": "model",
+                "name": "orders",
+                "description": "Conflicting external model",
+                "fqn": ["external", "dwd", "orders"],
+            }
+        },
+        "parent_map": {"model.external.orders": []},
+    }
+    (target / "manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
+    monkeypatch.setenv("DM_DBT_DIR", str(tmp_path))
+
+    governed = Dataset("orders", Tier.REFINED.value, "orders", source="pg_shadow")
+    datasets = {"orders": governed}
+    transforms = {}
+
+    _add_dbt(datasets, transforms)
+
+    assert datasets["orders"] is governed
+    assert "dbt__orders" not in transforms
