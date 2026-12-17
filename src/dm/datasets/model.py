@@ -4,6 +4,7 @@
 模型并入同一数据集/血缘注册表。manifest 解析采用防御式 helper，损坏或部分无效的
 节点不会让整个数据目录在导入时崩溃。
 """
+from collections import Counter
 from dataclasses import dataclass, field
 from enum import Enum
 
@@ -114,8 +115,15 @@ def _add_dbt(datasets: dict, transforms: dict):
     if manifest is None:
         return
 
-    for _, node in iter_nodes(manifest, resource_type="seed"):
+    seed_nodes = list(iter_nodes(manifest, resource_type="seed"))
+    model_nodes = list(iter_nodes(manifest, resource_type="model"))
+    name_counts = Counter(node["name"] for _, node in [*seed_nodes, *model_nodes])
+    ambiguous_names = {name for name, count in name_counts.items() if count > 1}
+
+    for _, node in seed_nodes:
         name = node["name"]
+        if name in ambiguous_names:
+            continue
         if name not in datasets:
             datasets[name] = Dataset(
                 name=name,
@@ -124,13 +132,13 @@ def _add_dbt(datasets: dict, transforms: dict):
                 description=node.get("description") or "dbt seed",
             )
 
-    for unique_id, node in iter_nodes(manifest, resource_type="model"):
+    for unique_id, node in model_nodes:
         name = node["name"]
         transform_name = f"dbt__{name}"
         # The built-in governed catalog is authoritative.  A manifest supplied
         # by an external project must not silently replace an existing dataset
         # or transform merely by reusing its short dbt node name.
-        if name in datasets or transform_name in transforms:
+        if name in ambiguous_names or name in datasets or transform_name in transforms:
             continue
         layer = model_layer(node)
         datasets[name] = Dataset(

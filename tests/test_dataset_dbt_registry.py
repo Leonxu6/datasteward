@@ -62,3 +62,38 @@ def test_add_dbt_does_not_replace_an_existing_governed_dataset(tmp_path, monkeyp
 
     assert datasets["orders"] is governed
     assert "dbt__orders" not in transforms
+
+
+def test_add_dbt_rejects_ambiguous_short_names_across_packages(tmp_path, monkeypatch):
+    target = tmp_path / "target"
+    target.mkdir()
+    manifest = {
+        "nodes": {
+            "model.finance.orders": {
+                "resource_type": "model",
+                "name": "orders",
+                "fqn": ["finance", "dwd", "orders"],
+            },
+            "model.sales.orders": {
+                "resource_type": "model",
+                "name": "orders",
+                "fqn": ["sales", "dwd", "orders"],
+            },
+            "model.sales.customers": {
+                "resource_type": "model",
+                "name": "customers",
+                "fqn": ["sales", "dwd", "customers"],
+            },
+        },
+        "parent_map": {},
+    }
+    (target / "manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
+    monkeypatch.setenv("DM_DBT_DIR", str(tmp_path))
+
+    datasets = {}
+    transforms = {}
+    _add_dbt(datasets, transforms)
+
+    assert "orders" not in datasets
+    assert "dbt__orders" not in transforms
+    assert datasets["customers"].transform == "dbt__customers"
