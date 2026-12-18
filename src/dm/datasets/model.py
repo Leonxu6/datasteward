@@ -45,6 +45,11 @@ class Transform:
     description: str = ""
 
 
+def _node_description(value: object, *, fallback: str) -> str:
+    """Keep catalog descriptions textual when manifests contain malformed values."""
+    return value if isinstance(value, str) and value.strip() else fallback
+
+
 def _build():
     """从 schema.py 构建 raw + refined，并按需合并 U8 与 dbt 数据集。"""
     datasets: dict = {}
@@ -129,7 +134,7 @@ def _add_dbt(datasets: dict, transforms: dict):
                 name=name,
                 tier=Tier.DW.value,
                 backing=f"{DW_SCHEMA}.{name}",
-                description=node.get("description") or "dbt seed",
+                description=_node_description(node.get("description"), fallback="dbt seed"),
             )
 
     for unique_id, node in model_nodes:
@@ -146,7 +151,9 @@ def _add_dbt(datasets: dict, transforms: dict):
             tier=Tier.DW.value,
             backing=f"{DW_SCHEMA}.{name}",
             transform=transform_name,
-            description=node.get("description") or f"dbt 模型（{layer} 层）",
+            description=_node_description(
+                node.get("description"), fallback=f"dbt 模型（{layer} 层）"
+            ),
         )
         parents = [parent for parent in parent_names(manifest, unique_id) if parent in datasets and parent != name]
         transforms[transform_name] = Transform(

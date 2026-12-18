@@ -97,3 +97,33 @@ def test_add_dbt_rejects_ambiguous_short_names_across_packages(tmp_path, monkeyp
     assert "orders" not in datasets
     assert "dbt__orders" not in transforms
     assert datasets["customers"].transform == "dbt__customers"
+
+
+def test_add_dbt_falls_back_from_non_text_descriptions(tmp_path, monkeypatch):
+    target = tmp_path / "target"
+    target.mkdir()
+    manifest = {
+        "nodes": {
+            "seed.project.countries": {
+                "resource_type": "seed",
+                "name": "countries",
+                "description": {"unexpected": "mapping"},
+            },
+            "model.project.orders": {
+                "resource_type": "model",
+                "name": "orders",
+                "description": ["unexpected", "list"],
+                "fqn": ["project", "dwd", "orders"],
+            },
+        },
+        "parent_map": {},
+    }
+    (target / "manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
+    monkeypatch.setenv("DM_DBT_DIR", str(tmp_path))
+
+    datasets = {}
+    transforms = {}
+    _add_dbt(datasets, transforms)
+
+    assert datasets["countries"].description == "dbt seed"
+    assert datasets["orders"].description == "dbt 模型（dwd 层）"
