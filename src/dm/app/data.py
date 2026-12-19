@@ -17,6 +17,7 @@ from decimal import Decimal
 from dm.app.errors import safe_error_summary
 
 _MAX_FLINK_JOBS = 1_000
+_MAX_FLINK_JOB_ID = 128
 _MAX_FLINK_RESPONSE_BYTES = 1 * 1024 * 1024
 _FLINK_RESPONSE_CHUNK_BYTES = 64 * 1024
 _MAX_PG_SLOTS = 1_000
@@ -114,6 +115,22 @@ def _bounded_flink_jobs(payload: Mapping) -> list[Mapping]:
         raise ValueError(f"Flink jobs response exceeds {_MAX_FLINK_JOBS} entries")
     if not all(isinstance(job, Mapping) for job in jobs):
         raise ValueError("Flink jobs response contains a malformed job")
+    seen_ids: set[str] = set()
+    for job in jobs:
+        job_id = job.get("jid")
+        if (
+            not isinstance(job_id, str)
+            or not job_id
+            or len(job_id) > _MAX_FLINK_JOB_ID
+            or not job_id.isascii()
+            or job_id != job_id.strip()
+            or any(ch.isspace() or ord(ch) < 32 or ord(ch) == 127 for ch in job_id)
+        ):
+            raise ValueError("Flink job id must be clean bounded ASCII text")
+        identity = job_id.casefold()
+        if identity in seen_ids:
+            raise ValueError("Flink jobs response contains duplicate job ids")
+        seen_ids.add(identity)
     return jobs
 
 

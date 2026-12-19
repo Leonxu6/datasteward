@@ -22,6 +22,7 @@ _MAX_RECONCILE_TABLES = 100
 _MAX_REPLICATION_SLOTS = 1000
 _MAX_FLINK_OVERVIEW_BYTES = 1024 * 1024
 _MAX_FLINK_JOBS = 1000
+_MAX_FLINK_JOB_ID = 128
 
 
 def _reject_json_constant(value: str) -> None:
@@ -63,6 +64,22 @@ def _flink_job_list(payload: object) -> list[dict]:
         raise ValueError("Flink jobs must be a list of objects")
     if len(jobs) > _MAX_FLINK_JOBS:
         raise ValueError("Flink jobs exceeded their entry limit")
+    seen_ids: set[str] = set()
+    for job in jobs:
+        job_id = job.get("jid")
+        if (
+            not isinstance(job_id, str)
+            or not job_id
+            or len(job_id) > _MAX_FLINK_JOB_ID
+            or not job_id.isascii()
+            or job_id != job_id.strip()
+            or any(ch.isspace() or ord(ch) < 32 or ord(ch) == 127 for ch in job_id)
+        ):
+            raise ValueError("Flink job id must be clean bounded ASCII text")
+        identity = job_id.casefold()
+        if identity in seen_ids:
+            raise ValueError("Flink jobs contain duplicate ids")
+        seen_ids.add(identity)
     return jobs
 
 

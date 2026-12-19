@@ -146,6 +146,29 @@ def test_flink_probe_does_not_publish_partially_valid_jobs(monkeypatch):
     assert result["jobs"] == []
 
 
+def test_flink_probe_rejects_missing_ambiguous_or_dirty_job_ids(monkeypatch):
+    import requests
+
+    invalid_jobs = (
+        [{}],
+        [{"jid": ""}],
+        [{"jid": " padded "}],
+        [{"jid": "job-1\nshadow"}],
+        [{"jid": "作业-1"}],
+        [{"jid": "x" * (data._MAX_FLINK_JOB_ID + 1)}],
+        [{"jid": "job-1"}, {"jid": "job-1"}],
+        [{"jid": "JOB-1"}, {"jid": "job-1"}],
+    )
+    for jobs in invalid_jobs:
+        responses = iter([_Response({}), _Response({"jobs": jobs})])
+        monkeypatch.setattr(requests, "get", lambda *args, **kwargs: next(responses))
+
+        result = _call(data.flink_status)
+
+        assert result["ok"] is False
+        assert result["jobs"] == []
+
+
 def test_pg_slot_probe_reads_one_bounded_page(monkeypatch):
     import psycopg
 

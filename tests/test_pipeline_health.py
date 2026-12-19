@@ -152,6 +152,26 @@ def test_flink_overview_accepts_missing_or_valid_jobs():
             assert health.flink_jobs() == expected
 
 
+def test_flink_overview_rejects_missing_ambiguous_or_dirty_job_ids():
+    invalid_jobs = (
+        [{}],
+        [{"jid": ""}],
+        [{"jid": " padded "}],
+        [{"jid": "job-1\nshadow"}],
+        [{"jid": "作业-1"}],
+        [{"jid": "x" * (health._MAX_FLINK_JOB_ID + 1)}],
+        [{"jid": "job-1"}, {"jid": "job-1"}],
+        [{"jid": "JOB-1"}, {"jid": "job-1"}],
+    )
+    for jobs in invalid_jobs:
+        with patch.object(
+            health.urllib.request,
+            "urlopen",
+            return_value=BytesIO(json.dumps({"jobs": jobs}).encode("utf-8")),
+        ):
+            assert health.flink_jobs() == {"error": "Flink job query failed"}
+
+
 def test_flink_overview_rejects_oversized_or_malformed_response_bodies():
     invalid_bodies = (
         b"x" * (health._MAX_FLINK_OVERVIEW_BYTES + 1),
