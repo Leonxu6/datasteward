@@ -56,7 +56,7 @@ def log_path(log_dir: Path, name) -> Path:
 def _json_default(value):
     if isinstance(value, (date, datetime)):
         return value.isoformat()
-    return str(value)
+    raise TypeError(f"Object of type {type(value).__name__} is not JSON serializable")
 
 
 def encode_record(record: dict) -> bytes:

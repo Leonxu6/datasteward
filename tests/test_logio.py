@@ -44,6 +44,11 @@ def test_encode_record_rejects_non_finite_json_numbers():
             encode_record({"metric": value})
 
 
+def test_encode_record_rejects_unsupported_values_instead_of_stringifying_them():
+    with pytest.raises(TypeError, match="not JSON serializable"):
+        encode_record({"tags": {"critical", "pii"}})
+
+
 def test_append_and_read_jsonl_round_trip(tmp_path):
     append_jsonl(tmp_path, "audit", {"id": 1})
     append_jsonl(tmp_path, "audit", {"id": 2})
