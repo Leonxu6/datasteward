@@ -438,7 +438,7 @@ def sr_pg_parity() -> dict:
                 except Exception:  # noqa: BLE001
                     conn.rollback()
                     pg[t["name"]] = None
-        out["pg_ok"] = True
+        out["pg_ok"] = bool(pg) and all(value is not None for value in pg.values())
     except ModuleNotFoundError:
         out["error"] = (out["error"] + " psycopg 未安装").strip()
     except Exception as exc:  # noqa: BLE001

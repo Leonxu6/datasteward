@@ -349,6 +349,57 @@ def test_parity_probe_does_not_mark_failed_sink_counts_healthy(monkeypatch):
     ]
 
 
+def test_parity_probe_does_not_mark_failed_source_counts_available(monkeypatch):
+    import psycopg
+    from dm import schema
+    from dm.warehouse import store
+
+    class WarehouseResult:
+        def fetchone(self):
+            return (7,)
+
+    class Warehouse:
+        def execute(self, _query):
+            return WarehouseResult()
+
+        def close(self):
+            return None
+
+    class Cursor:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_args):
+            return None
+
+        def execute(self, _query):
+            raise RuntimeError("source count unavailable")
+
+    class Postgres:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_args):
+            return None
+
+        def cursor(self):
+            return Cursor()
+
+        def rollback(self):
+            return None
+
+    monkeypatch.setattr(schema, "TABLES", [{"name": "inventory", "cn": "库存"}])
+    monkeypatch.setattr(store, "connect_ro", lambda: Warehouse())
+    monkeypatch.setattr(psycopg, "connect", lambda **_kwargs: Postgres())
+
+    result = _call(data.sr_pg_parity)
+
+    assert result["pg_ok"] is False
+    assert result["rows"] == [
+        {"table": "inventory", "cn": "库存", "pg": None, "sr": 7, "match": False}
+    ]
+
+
 def test_warehouse_probe_redacts_backend_exception(monkeypatch):
     from dm.warehouse import store
 
