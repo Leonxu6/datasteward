@@ -434,3 +434,25 @@ def test_warehouse_probe_closes_connection_when_query_fails(monkeypatch):
     assert result["ok"] is False
     assert connection.closed is True
     assert "query-secret" not in result["error"]
+
+
+def test_warehouse_table_stats_do_not_report_failed_counts_healthy(monkeypatch):
+    from dm import schema
+    from dm.warehouse import store
+
+    class BrokenConnection:
+        def execute(self, _query):
+            raise RuntimeError("count unavailable")
+
+        def close(self):
+            return None
+
+    monkeypatch.setattr(schema, "TABLES", [{"name": "inventory", "cn": "库存"}])
+    monkeypatch.setattr(store, "connect_ro", lambda: BrokenConnection())
+
+    result = _call(data.wh_table_stats)
+
+    assert result["ok"] is False
+    assert result["rows"] == [{"table": "inventory", "cn": "库存", "rows": None}]
+    assert result["total"] == 0
+    assert result["n_nonempty"] == 0

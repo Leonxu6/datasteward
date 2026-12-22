@@ -325,7 +325,9 @@ def wh_table_stats() -> dict:
                 out["freshness"] = str(f) if f else None
             except Exception:  # noqa: BLE001
                 pass
-            out["ok"] = True
+            out["ok"] = bool(out["rows"]) and all(
+                row["rows"] is not None for row in out["rows"]
+            )
         finally:
             con.close()
     except Exception as exc:  # noqa: BLE001
