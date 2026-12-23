@@ -1,6 +1,8 @@
 """Pure helpers for connector onboarding readiness reports."""
 from __future__ import annotations
 
+import unicodedata
+
 
 def _materialize_iterable(value, *, field: str) -> list:
     if value is None:
@@ -14,10 +16,15 @@ def _materialize_iterable(value, *, field: str) -> list:
 
 
 def _clean_name(value, *, field: str) -> str:
-    if not isinstance(value, str) or not value or value != value.strip():
+    if not isinstance(value, str) or not value:
         raise ValueError(f"{field} must be non-empty unpadded text")
-    if any(ord(ch) < 32 or ord(ch) == 127 for ch in value):
+    if any(
+        unicodedata.category(ch) in {"Cc", "Cf", "Cs", "Zl", "Zp"}
+        for ch in value
+    ):
         raise ValueError(f"{field} contains control characters")
+    if value != value.strip():
+        raise ValueError(f"{field} must be non-empty unpadded text")
     return value
 
 

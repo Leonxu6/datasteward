@@ -28,6 +28,30 @@ def test_readiness_rejects_malformed_known_object_names():
             build_readiness_report("erp", [_dataset()], known)
 
 
+@pytest.mark.parametrize("hidden", ["\u202e", "\u2066", "\u200b", "\ud800", "\u2028"])
+def test_readiness_rejects_hidden_unicode_controls_in_all_identities(hidden):
+    deceptive = f"orders{hidden}"
+
+    with pytest.raises(ValueError, match="control characters"):
+        build_readiness_report(f"erp{hidden}", [_dataset()], ["orders"])
+    with pytest.raises(ValueError, match="control characters"):
+        build_readiness_report("erp", [_dataset(deceptive)], ["orders"])
+    with pytest.raises(ValueError, match="control characters"):
+        build_readiness_report(
+            "erp",
+            [_dataset(columns=[deceptive], primary_key=[])],
+            ["orders"],
+        )
+    with pytest.raises(ValueError, match="control characters"):
+        build_readiness_report(
+            "erp",
+            [_dataset(columns=[deceptive], primary_key=[deceptive])],
+            ["orders"],
+        )
+    with pytest.raises(ValueError, match="control characters"):
+        build_readiness_report("erp", [_dataset()], [deceptive])
+
+
 def test_readiness_rejects_scalar_columns_and_primary_keys():
     with pytest.raises(ValueError, match="columns"):
         build_readiness_report("erp", [_dataset(columns="id")], ["orders"])
