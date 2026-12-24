@@ -31,7 +31,8 @@ grows past that budget while it is being read, so path replacement or a
 concurrent writer cannot turn a small preflight check into an unbounded read.
 It also compares the descriptor's identity, size, and change timestamps before
 and after reading, rejecting in-place rewrites instead of accepting a mixed
-watermark snapshot. Writers should still publish state with atomic replacement.
+watermark snapshot. The atomic writer applies the same limit to the serialized
+UTF-8 file and leaves the previous watermark in place if the update exceeds it.
 
 ## Runtime read budgets
 

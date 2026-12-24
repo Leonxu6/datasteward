@@ -132,7 +132,7 @@ def _fsync_directory(path: Path) -> None:
 
 
 def atomic_write_json(path: Path, value: dict) -> None:
-    """Atomically replace a JSON state file so crashes cannot leave partial content."""
+    """Atomically replace a JSON state file within the reader's byte budget."""
     path = _path(path, field="state path")
     if not isinstance(value, dict):
         raise TypeError("value must be a dict")
@@ -144,6 +144,8 @@ def atomic_write_json(path: Path, value: dict) -> None:
             json.dump(value, handle, ensure_ascii=False, indent=1, default=str, allow_nan=False)
             handle.write("\n")
             handle.flush()
+            if os.fstat(handle.fileno()).st_size > _MAX_STATE_BYTES:
+                raise ValueError(f"state exceeds the {_MAX_STATE_BYTES}-byte limit")
             os.fsync(handle.fileno())
         os.replace(temp_path, path)
         _fsync_directory(path.parent)
