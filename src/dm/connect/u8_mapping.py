@@ -277,7 +277,8 @@ def sync(tables=None, full=False, verbose=True) -> dict:
     return report
 
 
-def status():
+def status() -> int:
+    """Report local watermarks and return nonzero if warehouse status is incomplete."""
     wm = _load_wm()
     print("=== U8 同步水位 ===")
     for mapping in U8_TABLE_MAP:
@@ -285,9 +286,13 @@ def status():
             f"  {mapping['u8']:16} cursor={mapping['cursor'] or '(全量刷)':12} "
             f"水位={wm.get(mapping['u8'], '(未同步)')}"
         )
-    sr = None
     try:
         sr = connect_admin(WH_DB)
+    except Exception as exc:  # noqa: BLE001
+        print(f"（StarRocks 不可达：{_safe_failure(exc)}）")
+        return 1
+
+    try:
         cursor = sr.execute(
             "SELECT table_name FROM information_schema.tables "
             "WHERE table_schema=%s AND table_name LIKE %s "
@@ -307,13 +312,14 @@ def status():
             count = sr.execute(f"SELECT COUNT(*) FROM {quoted_table}").fetchone()[0]
             print(f"  {table:28} {count} 行")
     except Exception as exc:  # noqa: BLE001
-        print(f"（StarRocks 不可达：{_safe_failure(exc)}）")
+        print(f"（StarRocks 状态查询失败：{_safe_failure(exc)}）")
+        return 1
     finally:
-        if sr is not None:
-            sr.close()
+        sr.close()
+    return 0
 
 
-def main():
+def main() -> int:
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8")
     args = sys.argv[1:]
@@ -322,8 +328,7 @@ def main():
         raise SystemExit(f"未知命令 {cmd!r}；可选 sync / full / status")
     tables = args[1:] or None
     if cmd == "status":
-        status()
-        return
+        return status()
     try:
         ok, _message = get_connector("u8_erp").test_connection()
     except Exception as exc:  # noqa: BLE001
@@ -337,7 +342,8 @@ def main():
     print(f"=== U8 抽取完成：{succeeded}/{len(report)} 表成功 ===")
     if any(not isinstance(value, int) for value in report.values()):
         raise SystemExit(2)
+    return 0
 
 
 if __name__ == "__main__":
-    main()
+    raise SystemExit(main())

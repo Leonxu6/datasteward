@@ -59,6 +59,9 @@ sentinel row beyond the budget, then refuses an oversized catalog instead of
 materializing every table and issuing an unbounded sequence of count queries.
 Archive obsolete raw tables or narrow the catalog before retrying; increasing
 the process memory allowance does not change this operational limit.
+`dm-u8 status` exits with status 1 when the warehouse cannot be reached or a
+catalog or count query fails. Local watermarks and any counts printed before
+the error are partial results, not evidence of a successful status check.
 
 U8 source column names and StarRocks catalog table names remain untrusted
 metadata at the SQL boundary. DDL, inserts, truncation, and status count queries

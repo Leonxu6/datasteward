@@ -86,11 +86,14 @@ def test_sync_redacts_backend_errors_from_report_and_audit(monkeypatch):
     assert "secret" not in repr((audit_args, audit_kwargs))
 
 
-def test_status_closes_warehouse_and_redacts_query_failures(monkeypatch, capsys):
+@pytest.mark.parametrize("fail_on_count", [False, True], ids=["catalog", "count"])
+def test_status_closes_warehouse_and_redacts_query_failures(monkeypatch, capsys, fail_on_count):
     captured = {}
 
     class FakeWarehouse:
         def execute(self, sql, params=None):
+            if fail_on_count and "information_schema.tables" in sql:
+                return SimpleNamespace(fetchmany=lambda size: [("raw_u8__inventory",)])
             raise RuntimeError("mysql://user:password=secret@warehouse/internal")
 
         def close(self):
@@ -99,10 +102,12 @@ def test_status_closes_warehouse_and_redacts_query_failures(monkeypatch, capsys)
     monkeypatch.setattr(u8_mapping, "_load_wm", lambda: {})
     monkeypatch.setattr(u8_mapping, "connect_admin", lambda db: FakeWarehouse())
 
-    u8_mapping.status()
+    monkeypatch.setattr(u8_mapping.sys, "argv", ["dm-u8", "status"])
+    assert u8_mapping.main() == 1
 
     output = capsys.readouterr().out
     assert captured["closed"]
+    assert "StarRocks 状态查询失败" in output
     assert "RuntimeError" in output
     assert "secret" not in output
     assert "warehouse/internal" not in output
@@ -136,7 +141,8 @@ def test_status_bounds_and_orders_raw_table_discovery(monkeypatch, capsys):
     monkeypatch.setattr(u8_mapping, "connect_admin", lambda db: FakeWarehouse())
     monkeypatch.setattr(u8_mapping, "_MAX_STATUS_TABLES", 2)
 
-    u8_mapping.status()
+    monkeypatch.setattr(u8_mapping.sys, "argv", ["dm-u8", "status"])
+    assert u8_mapping.main() == 0
 
     output = capsys.readouterr().out
     assert "raw_u8__inventory" in output
@@ -165,12 +171,23 @@ def test_status_rejects_raw_table_discovery_over_budget(monkeypatch, capsys):
     monkeypatch.setattr(u8_mapping, "connect_admin", lambda db: FakeWarehouse())
     monkeypatch.setattr(u8_mapping, "_MAX_STATUS_TABLES", 2)
 
-    u8_mapping.status()
+    assert u8_mapping.status() == 1
 
     output = capsys.readouterr().out
     assert "RuntimeError" in output
     assert "raw_u8__a" not in output
     assert captured["closed"]
+
+
+def test_status_reports_connection_failure_separately(monkeypatch, capsys):
+    def fail_connect(db):
+        raise ConnectionError("private connection details")
+
+    monkeypatch.setattr(u8_mapping, "_load_wm", lambda: {})
+    monkeypatch.setattr(u8_mapping, "connect_admin", fail_connect)
+
+    assert u8_mapping.status() == 1
+    assert "StarRocks 不可达：ConnectionError" in capsys.readouterr().out
 
 
 def test_status_rejects_catalog_controlled_identifier_before_count(monkeypatch, capsys):
