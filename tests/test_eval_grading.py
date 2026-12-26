@@ -23,6 +23,21 @@ def test_numeric_grader_does_not_match_larger_decimal_tokens():
     assert grade_numeric([(12,)], "value=12.5")[0] is False
 
 
+@pytest.mark.parametrize("answer", ["value=-12", "value=−12", "value=12e3", "value=1e12", "value=.12"])
+def test_numeric_grader_never_matches_part_of_another_number(answer):
+    assert grade_numeric([(12,)], answer) == (False, "12")
+
+
+@pytest.mark.parametrize("answer", ["合计 +12 件", "value=12.0", "value=1.2e1"])
+def test_numeric_grader_accepts_equal_numeric_notation(answer):
+    assert grade_numeric([(12,)], answer) == (True, "12")
+
+
+def test_numeric_grader_only_joins_valid_thousands_groups():
+    assert grade_numeric([(12,)], "values: 1,2") == (False, "12")
+    assert grade_numeric([(-1200,)], "下降 −1,200 件") == (True, "-1200")
+
+
 def test_set_grader_deduplicates_and_validates_row_shape():
     ok, expected = grade_set([("WH01",), ("WH01",), ("WH02",)], "WH02 and WH01")
     assert ok is True

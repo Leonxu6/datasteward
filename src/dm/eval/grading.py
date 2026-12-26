@@ -4,7 +4,7 @@ from __future__ import annotations
 import math
 import re
 from collections.abc import Mapping, Sequence
-from decimal import Decimal
+from decimal import Decimal, InvalidOperation
 from numbers import Real
 
 from dm.eval.schema import EvalCaseError
@@ -20,6 +20,10 @@ _MAX_FACT_TEXT = 2_000
 _IDENTIFIER_VALUE = re.compile(r"^[A-Za-z0-9_.-]+$")
 _BIDI_CONTROL = re.compile("[\u202a-\u202e\u2066-\u2069]")
 _UNSAFE_CONTROL = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")
+_NUMBER_TOKEN = re.compile(
+    r"[+\-−]?(?:(?:\d{1,3}(?:,\d{3})+(?!\d)|\d+)(?:\.\d+)?|\.\d+)"
+    r"(?:[eE][+\-−]?\d+)?"
+)
 
 
 def _answer_text(answer: object) -> str:
@@ -63,9 +67,17 @@ def _render_numeric(value: object) -> str:
 
 def grade_numeric(rows: object, answer: object) -> tuple[bool, str]:
     expected = _render_numeric(_scalar_truth(rows))
-    normalized = _answer_text(answer).replace(",", "")
-    found = re.search(r"(?<![\d.])" + re.escape(expected) + r"(?![\d.])", normalized) is not None
-    return found, expected
+    target = Decimal(expected)
+    for match in _NUMBER_TOKEN.finditer(_answer_text(answer)):
+        token = match.group().replace(",", "").replace("−", "-")
+        try:
+            candidate = Decimal(token)
+        except InvalidOperation:
+            # An exponent outside Decimal's range is not a usable answer value.
+            continue
+        if candidate.is_finite() and candidate == target:
+            return True, expected
+    return False, expected
 
 
 def _answer_contains_set_value(answer: str, value: str) -> bool:
