@@ -5,7 +5,7 @@ import math
 import re
 from collections.abc import Mapping, Sequence
 from decimal import Decimal, InvalidOperation
-from numbers import Real
+from numbers import Integral, Real
 
 from dm.eval.schema import EvalCaseError
 
@@ -15,6 +15,7 @@ REFUSAL_HINTS = (
     "未说明", "未注明", "未提到",
 )
 _MAX_ANSWER = 100_000
+_MAX_FIXED_DECIMAL_EXPONENT = 1_000
 _MAX_FACTS = 100
 _MAX_FACT_TEXT = 2_000
 _IDENTIFIER_VALUE = re.compile(r"^[A-Za-z0-9_.-]+$")
@@ -53,8 +54,13 @@ def _render_numeric(value: object) -> str:
     if isinstance(value, Decimal):
         if not value.is_finite():
             raise EvalCaseError("numeric truth value must be finite")
-        integral = value.to_integral_value()
-        return str(integral) if value == integral else format(value.normalize(), "f")
+        # Fixed-point formatting is exact, unlike normalize() under a smaller context.
+        if abs(value.adjusted()) > _MAX_FIXED_DECIMAL_EXPONENT:
+            return str(value)
+        rendered = format(value, "f")
+        return rendered.rstrip("0").rstrip(".") if "." in rendered else rendered
+    if isinstance(value, Integral):
+        return str(int(value))
     if not isinstance(value, Real):
         raise EvalCaseError("numeric truth value must be a real number")
     number = float(value)
