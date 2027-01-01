@@ -66,9 +66,9 @@ def _render_numeric(value: object) -> str:
     number = float(value)
     if not math.isfinite(number):
         raise EvalCaseError("numeric truth value must be finite")
-    if number.is_integer():
-        return str(int(number))
-    return format(number, ".15g")
+    # Use the shortest decimal that round-trips, not a fixed precision that
+    # can collapse distinct SQL floats onto the same expected answer.
+    return "0" if number == 0 else repr(number).removesuffix(".0")
 
 
 def grade_numeric(rows: object, answer: object) -> tuple[bool, str]:

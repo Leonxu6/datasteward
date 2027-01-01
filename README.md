@@ -120,7 +120,7 @@ docker compose -f deploy/docker-compose.yml run --rm dm-cli dm-eval
 
 The evaluation runner supports numeric, set, refusal, and narrative grading. Numeric cases look for a complete number equal to the SQL ground truth: `-12` does not match `12`, but `12.0` does. This check does not validate units or which number the answer presents as its conclusion. Narrative grading can use an LLM judge. Ground-truth queries materialize at most 10,000 rows and fail the affected case when that contract is exceeded, rather than consuming an unbounded warehouse result. Results depend on the dataset, endpoint, and model configuration. No aggregate performance claim is made here.
 
-Integer and decimal ground-truth values retain their precision; a neighboring integer above the floating-point exact range does not count as a match.
+Integer and decimal ground-truth values retain their precision; a neighboring integer above the floating-point exact range does not count as a match. For floating-point results, grading compares against Python's shortest round-trip decimal representation without a tolerance. For example, `1.0000000000000002` does not match `1`. If a case calls for rounding, specify it in the ground-truth query.
 
 ## Scope and trust boundaries
 
