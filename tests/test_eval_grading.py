@@ -33,6 +33,20 @@ def test_numeric_grader_accepts_equal_numeric_notation(answer):
     assert grade_numeric([(12,)], answer) == (True, "12")
 
 
+@pytest.mark.parametrize(
+    ("answer", "expected", "mantissa", "exponent"),
+    [("12.e3", 12000, 12, 3), ("−12.E+3", -12000, -12, 3), ("1,200.e−2", 12, 1200, -2)],
+)
+def test_numeric_grader_keeps_exponents_after_a_trailing_decimal_point(answer, expected, mantissa, exponent):
+    assert grade_numeric([(expected,)], answer) == (True, str(expected))
+    assert not grade_numeric([(exponent,)], answer)[0]
+    assert not grade_numeric([(mantissa,)], answer)[0]
+
+
+def test_numeric_grader_accepts_sentence_ending_period():
+    assert grade_numeric([(12,)], "The total is 12.")[0]
+
+
 def test_numeric_grader_only_joins_valid_thousands_groups():
     assert grade_numeric([(12,)], "values: 1,2") == (False, "12")
     assert grade_numeric([(-1200,)], "下降 −1,200 件") == (True, "-1200")
