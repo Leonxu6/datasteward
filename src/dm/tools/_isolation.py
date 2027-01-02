@@ -7,12 +7,14 @@
   async 子进程 + stdin=DEVNULL，否则与管道争用死锁（实测结论，勿改）。
 
 协议：子模块把结果以单行 `DMJSON:<json>` 打到 stdout，其余输出一律当日志忽略。
+图查询参数和子进程结果最多嵌套 64 层对象或数组，不允许重复键或非有限浮点数。
 """
-import json
 import os
 import subprocess
 import sys
 from pathlib import Path
+
+from dm.worker_json import decode_worker_json
 
 _MAX_TIMEOUT_SECONDS = 600
 _MAX_PROTOCOL_LINE_CHARS = 1_000_000
@@ -39,20 +41,6 @@ def _sub_env() -> dict:
     }
 
 
-def _reject_json_constant(value: str):
-    raise ValueError(f"non-standard JSON constant is not allowed: {value}")
-
-
-def _unique_json_object(pairs):
-    """Reject duplicate object keys so protocol senders cannot hide overwritten values."""
-    result = {}
-    for key, value in pairs:
-        if key in result:
-            raise ValueError(f"duplicate JSON object key is not allowed: {key}")
-        result[key] = value
-    return result
-
-
 def _parse_dmjson(out: str, err: str):
     # Workers emit UTF-8 JSON. Unicode line/paragraph separators inside a
     # string are data, not frame boundaries as str.splitlines() would assume.
@@ -66,12 +54,8 @@ def _parse_dmjson(out: str, err: str):
         raise RuntimeError("子进程 DMJSON 结果超过大小上限")
     payload = line[len(_DMJSON_PREFIX):]
     try:
-        return json.loads(
-            payload,
-            parse_constant=_reject_json_constant,
-            object_pairs_hook=_unique_json_object,
-        )
-    except (json.JSONDecodeError, ValueError) as exc:
+        return decode_worker_json(payload)
+    except ValueError as exc:
         raise RuntimeError(f"子进程 DMJSON 结果无效 ({exc.__class__.__name__})") from None
 
 

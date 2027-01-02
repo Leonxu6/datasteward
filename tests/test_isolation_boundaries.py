@@ -49,6 +49,27 @@ def test_parse_dmjson_preserves_unicode_breaks_in_document_text(ending):
     assert _isolation._parse_dmjson(stdout, "") == hits
 
 
+@pytest.mark.parametrize("value", ["1e400", "-1e400", "[" * 2000 + "]" * 2000])
+def test_parse_dmjson_rejects_unrepresentable_results_without_echoing_data(value):
+    with pytest.raises(RuntimeError, match="DMJSON") as exc:
+        _isolation._parse_dmjson('DMJSON:{"private":"not-for-logs","items":[' + value + ']}', "")
+    assert "not-for-logs" not in str(exc.value)
+
+
+def test_worker_depth_counts_the_root_object_and_nested_arrays():
+    def frame(levels):
+        return 'DMJSON:{"items":' + "[" * levels + "0" + "]" * levels + "}"
+
+    assert "items" in _isolation._parse_dmjson(frame(63), "")
+    with pytest.raises(RuntimeError, match="DMJSON"):
+        _isolation._parse_dmjson(frame(64), "")
+
+
+def test_parse_dmjson_preserves_finite_exponents_and_exact_integers():
+    frame = 'DMJSON:{"score":1.25e-4,"id":9007199254740993}'
+    assert _isolation._parse_dmjson(frame, "") == {"score": 0.000125, "id": 9007199254740993}
+
+
 def test_parse_dmjson_rejects_duplicate_object_keys():
     with pytest.raises(RuntimeError, match="DMJSON"):
         _isolation._parse_dmjson('DMJSON:{"ok":true,"ok":false}\n', "")

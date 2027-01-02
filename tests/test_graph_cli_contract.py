@@ -21,6 +21,17 @@ def test_parse_args_rejects_nonstandard_json_constants(constant):
         graph_cli._parse_args('{"limit":' + constant + "}")
 
 
+@pytest.mark.parametrize("value", ["1e400", "-1e400", "[" * 2000 + "]" * 2000])
+def test_graph_cli_rejects_unrepresentable_args_before_query(monkeypatch, capsys, value):
+    raw = '{"private":"not-for-logs","limit":' + value + '}'
+    monkeypatch.setattr(graph_cli.sys, "argv", ["graph_cli", "find_related", raw])
+    assert graph_cli.main() == 2
+    output = capsys.readouterr()
+    assert output.err == ""
+    assert output.out.startswith("DMJSON:")
+    assert json.loads(output.out.removeprefix("DMJSON:")) == {"error": "graph CLI 参数必须是合法 JSON"}
+
+
 def test_parse_args_rejects_duplicate_object_keys():
     with pytest.raises(ValueError, match="必须是合法 JSON"):
         graph_cli._parse_args('{"limit":3,"limit":99}')

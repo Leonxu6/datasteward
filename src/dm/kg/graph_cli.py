@@ -7,6 +7,8 @@
 import json
 import sys
 
+from dm.worker_json import decode_worker_json
+
 _ALLOWED_MODES = {"find_related", "impact_path", "cypher"}
 _MAX_ARGS_CHARS = 65_536
 
@@ -16,32 +18,15 @@ def _emit(payload) -> None:
     sys.stdout.flush()
 
 
-def _reject_nonstandard_constant(value: str) -> None:
-    raise ValueError(f"nonstandard JSON constant: {value}")
-
-
-def _unique_json_object(pairs):
-    result = {}
-    for key, value in pairs:
-        if key in result:
-            raise ValueError(f"duplicate JSON object key: {key}")
-        result[key] = value
-    return result
-
-
 def _parse_args(raw: str) -> dict:
     if not isinstance(raw, str):
         raise ValueError("graph CLI 参数必须是 JSON 文本")
     if len(raw) > _MAX_ARGS_CHARS:
         raise ValueError("graph CLI 参数超过大小上限")
     try:
-        args = json.loads(
-            raw,
-            parse_constant=_reject_nonstandard_constant,
-            object_pairs_hook=_unique_json_object,
-        )
-    except (json.JSONDecodeError, ValueError) as exc:
-        raise ValueError("graph CLI 参数必须是合法 JSON") from exc
+        args = decode_worker_json(raw)
+    except ValueError:
+        raise ValueError("graph CLI 参数必须是合法 JSON") from None
     if not isinstance(args, dict):
         raise ValueError("graph CLI 参数必须是 JSON 对象")
     return args
