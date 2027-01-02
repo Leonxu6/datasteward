@@ -1,4 +1,5 @@
 import asyncio
+import json
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
 
@@ -38,6 +39,14 @@ def test_parse_dmjson_accepts_one_standard_json_frame():
 def test_parse_dmjson_rejects_nonstandard_json_numbers(constant):
     with pytest.raises(RuntimeError, match="DMJSON"):
         _isolation._parse_dmjson(f'DMJSON:{{"value":{constant}}}\n', "")
+
+
+@pytest.mark.parametrize("ending", ["\n", "\r\n"])
+def test_parse_dmjson_preserves_unicode_breaks_in_document_text(ending):
+    hits = [{"text": "甲\u0085乙\u2028DMJSON:正文\u2029尾"}]
+    frame = "DMJSON:" + json.dumps(hits, ensure_ascii=False)
+    stdout = ending.join(["worker log", frame, "done"])
+    assert _isolation._parse_dmjson(stdout, "") == hits
 
 
 def test_parse_dmjson_rejects_duplicate_object_keys():

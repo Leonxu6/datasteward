@@ -54,7 +54,9 @@ def _unique_json_object(pairs):
 
 
 def _parse_dmjson(out: str, err: str):
-    lines = [ln for ln in out.splitlines() if ln.startswith(_DMJSON_PREFIX)]
+    # Workers emit UTF-8 JSON. Unicode line/paragraph separators inside a
+    # string are data, not frame boundaries as str.splitlines() would assume.
+    lines = [ln.removesuffix("\r") for ln in out.split("\n") if ln.startswith(_DMJSON_PREFIX)]
     if not lines:
         raise RuntimeError((err or out or "无输出").strip()[-300:])
     if len(lines) != 1:
